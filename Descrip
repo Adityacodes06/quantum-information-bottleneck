@@ -1,0 +1,157 @@
+## Aruojo
+
+# --- Sinusoidal preprocessing (same as your sinusodial file) ---
+# 1) bits = classical binary mask (turns some sinusoid samples on/off)
+# 2) Build a masked sinusoid wave[k] = bits[k] * sin(2π f k/N)
+# 3) If wave becomes the all-zero vector, force a valid non-zero vector
+# 4) Normalize wave → alpha so alpha can be used as target amplitudes
+
+
+# --- Divide-and-conquer angle computation (binary tree amplitude split) ---
+# Goal: compute rotation angles so a small tree circuit can reproduce alpha.
+# - r0 = norm of the left half (x0, x1)
+# - r1 = norm of the right half (x2, x3)
+# - theta_leaf0 prepares the ratio between x0 and x1
+# - theta_leaf1 prepares the ratio between x2 and x3
+# - theta_root prepares the ratio between the two halves (r0 vs r1)
+
+
+# --- Build the divide-and-conquer circuit ---
+# Uses 3 qubits:
+#   q0 = "root" qubit controlling which branch is active
+#   q1 = "left leaf" qubit holding the left pair info
+#   q2 = "right leaf" qubit holding the right pair info
+#
+# Steps:
+# 1) Prepare both leaves independently with RY rotations
+# 2) Prepare the root superposition using RY(theta_root)
+# 3) Use a controlled SWAP to "stitch" the left/right branches based on q0
+
+# --- Exact simulation + extraction of encoded amplitudes ---
+# 1) Compute the full 3-qubit statevector from the circuit
+# 2) Print every basis amplitude for debugging
+# 3) Extract the first 4 amplitudes (|000>,|001>,|010>,|011>)
+#    which correspond to the encoded data subspace in this construction
+# 4) Compare extracted amplitudes with the original target alpha
+
+#-------------------------------------------------------------------------------
+
+#(2) Sinusoidal preprocessing
+# --- Imports ---
+# QuantumCircuit: circuit construction
+# Statevector: exact simulation of circuit output state
+# numpy: classical preprocessing and normalization
+
+# --- Step 1: classical bits / masked sinusoid construction ---
+# bits represent a classical mask (0 disables a sample, 1 enables it).
+# Build wave[k] = bits[k] * sin(2π f k/N)
+# If wave becomes all-zero, force a valid vector so normalization works.
+
+# --- Step 2: normalize for amplitude encoding ---
+# Compute alpha = wave / ||wave||
+# This defines the amplitudes of the quantum state:
+# |ψ⟩ = Σ alpha[k] |k⟩
+
+# --- Step 3: build circuit + initialize ---
+# n_qubits = log2(N) so the state space has N basis states.
+# qc.initialize(alpha, qc.qubits) loads alpha directly into the amplitudes.
+# This is amplitude encoding (state preparation).
+
+# --- Step 4: QFT implementation (manual) ---
+# Defines a custom QFT circuit:
+# - Apply H on each qubit
+# - Apply controlled-phase rotations between qubits
+# - Swap qubits to reverse the order (QFT convention)
+
+# --- Apply QFT ---
+# Applies QFT to the initialized state.
+# This transforms the amplitude-encoded waveform into frequency-domain structure.
+
+# --- Step 5: inspect final state ---
+# Simulates the statevector after QFT and prints each basis amplitude.
+# This is a debugging/analysis printout.
+
+#--------------------------------------------------------------------------------------
+
+
+#(3)Recursive label encoding
+# --- UTIL: normalize_positive ---
+# Normalizes a real vector using L2 norm:
+# vec -> vec / ||vec||
+# This ensures amplitude lists are valid for probability encoding.
+
+# --- CORE ALGORITHM: build_label_encoding(amplitudes, level) ---
+# Recursive construction for "label encoding" / tree-based state preparation.
+#
+# level = number of label qubits
+# amplitudes must have length 2^level.
+#
+# The circuit size grows recursively:
+# Q(level) = 2*Q(level-1) + 1
+# which is why the number of qubits increases quickly.
+
+# --- BASE CASE (level == 1) ---
+# Smallest circuit: 2 qubits.
+# Prepares a probability split using an RY rotation.
+# Then entangles with CX to form the label/value structure.
+# This base block is the primitive used by the recursion.
+
+# --- RECURSIVE CASE (level > 1) ---
+# 1) Split amplitudes into left and right halves.
+# 2) Recursively build circuits for each half.
+# 3) Allocate a bigger circuit and compose left and right subcircuits into it.
+# 4) Add a control qubit in superposition (H gate).
+# 5) Perform controlled swaps to "merge" left/right subtrees.
+# This constructs the full label-encoding tree.
+
+# --- POST-SELECTION: postselect_value_zero(state, value_qubit) ---
+# Given a full statevector and a chosen value_qubit:
+# - Keep only basis states where that qubit = 0
+# - Compute the probability mass of those states (success probability)
+# - Renormalize the post-selected state
+# This models post-selection as used in certain low-depth preparation schemes.
+
+# --- DEMO / VERIFICATION ---
+# 1) Choose n_label=3 → 8 target amplitudes
+# 2) Normalize them
+# 3) Build the recursive circuit and print qubit count + depth
+# 4) Simulate exact statevector
+# 5) Choose a specific "value qubit" and post-select it to 0
+# 6) Compare resulting label probabilities to the target probabilities
+# This validates correctness of the preparation scheme.
+
+#(4)Zhang 21a
+
+# --- Parameters and classical data ---
+# Defines bits as a mask and constructs a masked sinusoid wave[k].
+# If the vector is zero, replaces it with a valid non-zero vector.
+# Prints the classical signal and normalized amplitudes for debugging.
+
+# --- Normalize + initialize ---
+# alpha = wave / ||wave|| is the amplitude encoding target.
+# Initializes the circuit with qc.initialize(alpha).
+# Simulates the input statevector to confirm initialization worked correctly.
+
+# --- QFT function ---
+# Manual QFT definition:
+# - Hadamard on each qubit
+# - Controlled-phase rotations
+# - Swap operations to reverse qubit order
+
+# --- Apply QFT + verify output ---
+# Applies QFT to the initialized state.
+# Simulates the final statevector.
+# Prints all amplitudes and verifies the norm remains 1.
+
+# --- Analytic QFT check (basis state only) ---
+# Detects if alpha corresponds to a single basis state |x⟩.
+# If yes:
+#   - Computes the analytic QFT(|x⟩)
+#   - Adjusts global phase so it matches simulation
+#   - Prints the difference between simulation and analytic result
+# If no:
+#   - Skips analytic check (since formula used is only for basis inputs)
+
+#-----------------------------------------------------------------------------------
+
+
